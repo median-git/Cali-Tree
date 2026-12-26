@@ -1,5 +1,4 @@
 import json
-import math
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -45,8 +44,6 @@ def init_db():
     CREATE TABLE IF NOT EXISTS skills (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        target_value REAL NOT NULL,
-        target_unit TEXT NOT NULL,
         completed INTEGER DEFAULT 0 CHECK (completed IN (0, 1))
     );
     CREATE TABLE IF NOT EXISTS edges (
@@ -57,6 +54,12 @@ def init_db():
         CHECK (parent_id <> child_id)
     );
     """)
+    # Upgrade a database from an earlier version: drop the old target columns.
+    columns = [row[1] for row in con.execute("PRAGMA table_info(skills)")]
+    for column in ("target_value", "target_unit"):
+        if column in columns:
+            con.execute(f"ALTER TABLE skills DROP COLUMN {column}")
+    con.commit()
     con.close()
 
 
@@ -70,18 +73,13 @@ def body():
 def clean_skill(d):
     if not isinstance(d, dict):
         raise ApiError("Each skill must be an object.")
-    name, unit, value = d.get("name"), d.get("target_unit"), d.get("target_value")
+    name = d.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ApiError("Skill name is required.")
-    if not isinstance(unit, str) or not unit.strip():
-        raise ApiError("Target unit is required.")
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not 0 <= value <= 1e12 or not math.isfinite(value)):
-        raise ApiError("Target value must be a number from 0 to 1,000,000,000,000.")
     done = d.get("completed", 0)
     if done not in (0, 1):
         raise ApiError("Completed must be 0 or 1.")
-    return name.strip()[:100], float(value), unit.strip()[:30], int(done)
+    return name.strip()[:100], int(done)
 
 
 def add_edge(con, parent, child):
@@ -128,23 +126,11 @@ def get_tree():
 def create_skill():
     d = body()
     values = clean_skill(d)
-    # "id" and "edges" are only sent by Undo, to restore a deleted skill.
-    sid = d.get("id")
-    if sid is not None and (type(sid) is not int or not 0 < sid < 2**62):
-        raise ApiError("Invalid id.")
     with db() as con:
-        if sid is not None and con.execute("SELECT 1 FROM skills WHERE id=?", (sid,)).fetchone():
-            raise ApiError("This skill already exists.", 409)
         sid = con.execute(
-            "INSERT INTO skills (id, name, target_value, target_unit, completed) VALUES (?, ?, ?, ?, ?)",
-            (sid, *values)).lastrowid
-        skipped = 0
-        for e in d.get("edges") or []:
-            try:
-                add_edge(con, e.get("parent_id"), e.get("child_id"))
-            except ApiError:
-                skipped += 1
-    return jsonify(id=sid, skipped=skipped), 201
+            "INSERT INTO skills (name, completed) VALUES (?, ?)",
+            values).lastrowid
+    return jsonify(id=sid), 201
 
 
 @app.put("/api/skills/<int:sid>")
@@ -155,7 +141,7 @@ def update_skill(sid):
         if not row:
             raise ApiError("Skill not found.", 404)
         values = clean_skill({**dict(row), **d})
-        con.execute("UPDATE skills SET name=?, target_value=?, target_unit=?, completed=? WHERE id=?",
+        con.execute("UPDATE skills SET name=?, completed=? WHERE id=?",
                     (*values, sid))
     return jsonify(ok=True)
 
@@ -213,7 +199,7 @@ def import_data():
             if type(old) is not int or old in ids:
                 raise ApiError("Every skill needs a unique integer id.")
             ids[old] = con.execute(
-                "INSERT INTO skills (name, target_value, target_unit, completed) VALUES (?, ?, ?, ?)",
+                "INSERT INTO skills (name, completed) VALUES (?, ?)",
                 values).lastrowid
         for e in data["edges"]:
             if not isinstance(e, dict):
