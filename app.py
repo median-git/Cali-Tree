@@ -1,6 +1,8 @@
 import json
+import math
 import os
 import sqlite3
+import time
 from contextlib import contextmanager
 
 from flask import Flask, Response, jsonify, request, send_from_directory
@@ -39,12 +41,27 @@ def db():
 
 
 def init_db():
-    con = sqlite3.connect(DB)
+    con = sqlite3.connect(DB, isolation_level=None)
+    columns = [row[1] for row in con.execute("PRAGMA table_info(skills)")]
+    old = [c for c in ("completed", "target_value", "target_unit") if c in columns]
+    new = [c for c in ("pos_x", "pos_y") if columns and c not in columns]
+    if old or new:
+        # Keep a copy of the database as it was before upgrading it.
+        backup = sqlite3.connect(f"{DB}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+        con.backup(backup)
+        backup.close()
+        con.execute("BEGIN IMMEDIATE")
+        for c in new:
+            con.execute(f"ALTER TABLE skills ADD COLUMN {c} REAL")
+        for c in old:
+            con.execute(f"ALTER TABLE skills DROP COLUMN {c}")
+        con.execute("COMMIT")
     con.executescript("""
     CREATE TABLE IF NOT EXISTS skills (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        completed INTEGER DEFAULT 0 CHECK (completed IN (0, 1))
+        pos_x REAL,
+        pos_y REAL
     );
     CREATE TABLE IF NOT EXISTS edges (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,12 +71,6 @@ def init_db():
         CHECK (parent_id <> child_id)
     );
     """)
-    # Upgrade a database from an earlier version: drop the old target columns.
-    columns = [row[1] for row in con.execute("PRAGMA table_info(skills)")]
-    for column in ("target_value", "target_unit"):
-        if column in columns:
-            con.execute(f"ALTER TABLE skills DROP COLUMN {column}")
-    con.commit()
     con.close()
 
 
@@ -76,10 +87,13 @@ def clean_skill(d):
     name = d.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ApiError("Skill name is required.")
-    done = d.get("completed", 0)
-    if done not in (0, 1):
-        raise ApiError("Completed must be 0 or 1.")
-    return name.strip()[:100], int(done)
+    pos = [d.get("pos_x"), d.get("pos_y")]
+    for i, v in enumerate(pos):
+        if v is not None:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1e6 or not math.isfinite(v):
+                raise ApiError("Invalid card position.")
+            pos[i] = float(v)
+    return name.strip()[:100], *pos
 
 
 def add_edge(con, parent, child):
@@ -128,8 +142,10 @@ def create_skill():
     values = clean_skill(d)
     with db() as con:
         sid = con.execute(
-            "INSERT INTO skills (name, completed) VALUES (?, ?)",
+            "INSERT INTO skills (name, pos_x, pos_y) VALUES (?, ?, ?)",
             values).lastrowid
+        if d.get("parent_id") is not None:
+            add_edge(con, d["parent_id"], sid)
     return jsonify(id=sid), 201
 
 
@@ -141,7 +157,7 @@ def update_skill(sid):
         if not row:
             raise ApiError("Skill not found.", 404)
         values = clean_skill({**dict(row), **d})
-        con.execute("UPDATE skills SET name=?, completed=? WHERE id=?",
+        con.execute("UPDATE skills SET name=?, pos_x=?, pos_y=? WHERE id=?",
                     (*values, sid))
     return jsonify(ok=True)
 
@@ -192,14 +208,17 @@ def import_data():
         if mode == "replace":
             con.execute("DELETE FROM edges")
             con.execute("DELETE FROM skills")
+        bottom = con.execute("SELECT MAX(pos_y) FROM skills").fetchone()[0]
+        shift = 0 if bottom is None else bottom + 200
         ids = {}
         for s in data["skills"]:
-            values = clean_skill(s)
+            name, x, y = clean_skill(s)
+            values = (name, x, None if y is None else min(y + shift, 1e6))
             old = s.get("id")
             if type(old) is not int or old in ids:
                 raise ApiError("Every skill needs a unique integer id.")
             ids[old] = con.execute(
-                "INSERT INTO skills (name, completed) VALUES (?, ?)",
+                "INSERT INTO skills (name, pos_x, pos_y) VALUES (?, ?, ?)",
                 values).lastrowid
         for e in data["edges"]:
             if not isinstance(e, dict):

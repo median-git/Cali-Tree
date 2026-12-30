@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calisthenics Skill Tree</title>
 <style>
-:root{color-scheme:dark;--bg:#161a22;--card:#222836;--line:#3a4356;--text:#eef1f6;--dim:#9aa5b8;--wood:#e5a85b;--done:#5fd0a2;--bad:#ff7b7b}
+:root{color-scheme:dark;--bg:#161a22;--card:#222836;--line:#3a4356;--text:#eef1f6;--dim:#9aa5b8;--wood:#e5a85b;--bad:#ff7b7b}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,"Segoe UI",Roboto,sans-serif}
@@ -29,12 +29,9 @@ svg{position:absolute;inset:0;overflow:visible}
 .edge{fill:none;stroke:#6b778f;stroke-width:2}
 .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
 g:hover .edge{stroke:var(--bad);stroke-width:3}
-.card{position:absolute;width:220px;height:96px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;background:var(--card);border:2px solid var(--line);border-radius:12px;cursor:default}
-.card.done{border-color:var(--done);background:#1d332f}
+.card{position:absolute;width:220px;height:84px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;background:var(--card);border:2px solid var(--line);border-radius:12px;cursor:move;touch-action:none;user-select:none}
 .card.source{border-color:var(--wood);border-style:dashed}
 .linking .card{cursor:crosshair}
-.top{display:flex;gap:8px;align-items:flex-start}
-.top input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--done);flex:none}
 .name{font-weight:650;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .actions{display:flex;gap:6px;justify-content:flex-end}
 .actions button{padding:2px 9px;font-size:13px}
@@ -81,7 +78,8 @@ dialog label input{display:block;width:100%;margin-top:4px;color:var(--text);bac
 
 <script>
 const $ = id => document.getElementById(id);
-const W = 220, H = 96, GAPX = 40, GAPY = 80, PAD = 40, DUMMY = 24;
+let dragged = false;
+const W = 220, H = 84, GAPX = 40, GAPY = 80, PAD = 40, DUMMY = 24;
 let data = {skills: [], edges: []}, focusId = null, linkFrom = null, zoom = 1, size = {w: 0, h: 0};
 
 function el(tag, props = {}, ...kids) {
@@ -172,8 +170,30 @@ function layout(skills, edges) {
   return {nodes: [...nodes.values()], paths};
 }
 
+/* Saved position if there is one, otherwise the automatic layout. */
+function arrange(skills, edges, useSaved) {
+  const {nodes, paths} = layout(skills, edges);
+  const pos = new Map();
+  nodes.filter(n => n.skill).forEach(({skill: s, x, y}) => {
+    const saved = useSaved && s.pos_x !== null && s.pos_y !== null;
+    pos.set(s.id, saved ? {x: s.pos_x, y: s.pos_y, saved} : {x: x - W / 2, y, saved: false});
+  });
+  return {pos, paths};
+}
+
+function freeSpot(x, y, columns) {
+  const taken = [...arrange(data.skills, data.edges, true).pos.values()];
+  for (let row = 0; ; row++) {
+    for (let col = 0; col < columns; col++) {
+      const spot = {pos_x: x + col * (W + GAPX), pos_y: y + row * (H + GAPY)};
+      if (!taken.some(t => Math.abs(t.x - spot.pos_x) < W + 10 && Math.abs(t.y - spot.pos_y) < H + 10)) return spot;
+    }
+  }
+}
+
 function render() {
-  const keep = focusId === null ? null : ancestors(focusId);
+  const focused = focusId !== null;
+  const keep = focused ? ancestors(focusId) : null;
   const skills = data.skills.filter(s => !keep || keep.has(s.id));
   const ids = new Set(skills.map(s => s.id));
   const edges = data.edges.filter(e => ids.has(e.parent_id) && ids.has(e.child_id));
@@ -181,61 +201,120 @@ function render() {
   stage.replaceChildren();
   stage.classList.toggle("linking", linkFrom !== null);
   $("empty").style.display = data.skills.length ? "none" : "flex";
-  $("full").hidden = focusId === null;
+  $("full").hidden = !focused;
   const source = data.skills.find(s => s.id === linkFrom);
   if (!source) linkFrom = null;
   $("banner").style.display = source ? "flex" : "none";
   if (source) $("bannerText").textContent = `Select the skill that comes after “${source.name}”.`;
   if (!skills.length) { size = {w: 0, h: 0}; applyZoom(); return; }
 
-  const {nodes, paths} = layout(skills, edges);
+  // Roadmap mode keeps its compact automatic layout; dragging is for the full tree.
+  const {pos, paths} = arrange(skills, edges, !focused);
   const NS = "http://www.w3.org/2000/svg";
   const svgEl = (tag, attrs) => {
     const node = document.createElementNS(NS, tag);
     for (const key in attrs) node.setAttribute(key, attrs[key]);
     return node;
   };
-  const svg = svgEl("svg", {width: size.w, height: size.h});
+  const svg = svgEl("svg", {});
   const marker = svgEl("marker", {id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto"});
   marker.append(svgEl("path", {d: "M0 0L10 5L0 10z", fill: "#8b97ae"}));
   svg.append(marker);
-  paths.forEach(({edge, path}) => {
-    let d = `M${path[0].x} ${path[0].y + H}`;
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1], b = path[i], y1 = a.y + H, mid = y1 + GAPY / 2;
-      d += ` C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
-      if (i < path.length - 1) d += ` L${b.x} ${b.y + H}`;
+
+  const pathData = ({edge, path}) => {
+    const a = pos.get(edge.parent_id), b = pos.get(edge.child_id);
+    const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y;
+    if (a.saved || b.saved) {
+      const bend = Math.max(40, Math.abs(y2 - y1) / 2);
+      return `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
     }
+    let d = `M${x1} ${y1}`;
+    for (let i = 1; i < path.length; i++) {
+      const from = path[i - 1], to = path[i], mid = from.y + H + GAPY / 2;
+      d += ` C${from.x} ${mid} ${to.x} ${mid} ${to.x} ${to.y}`;
+      if (i < path.length - 1) d += ` L${to.x} ${to.y + H}`;
+    }
+    return d;
+  };
+  const links = paths.map(item => {
     const group = svgEl("g", {});
-    const line = svgEl("path", {d, class: "edge", "marker-end": "url(#arrow)"});
-    const hit = svgEl("path", {d, class: "hit"});
+    const line = svgEl("path", {class: "edge", "marker-end": "url(#arrow)"});
+    const hit = svgEl("path", {class: "hit"});
     const title = svgEl("title", {});
     title.textContent = "Click to delete this link";
     hit.append(title);
-    hit.onclick = () => deleteEdge(edge);
+    hit.onclick = () => deleteEdge(item.edge);
     group.append(line, hit);
     svg.append(group);
+    const update = () => [line, hit].forEach(p => p.setAttribute("d", pathData(item)));
+    update();
+    return {edge: item.edge, update};
   });
   stage.append(svg);
 
-  nodes.forEach(({skill: s, x, y}) => {
-    const check = el("input", {type: "checkbox", checked: Boolean(s.completed), title: "Mastered"});
-    check.setAttribute("aria-label", "Mastered");
-    check.onchange = () => run(() => api(`/api/skills/${s.id}`, "PUT", {completed: check.checked ? 1 : 0}));
-    const button = (label, action) => el("button", {textContent: label, onclick: ev => { ev.stopPropagation(); action(); }});
+  const fit = () => {
+    const all = [...pos.values()];
+    size = {w: Math.max(...all.map(p => p.x)) + W + PAD, h: Math.max(...all.map(p => p.y)) + H + PAD};
+    svg.setAttribute("width", size.w);
+    svg.setAttribute("height", size.h);
+    applyZoom();
+  };
+
+  skills.forEach(s => {
+    const p = pos.get(s.id);
+    const button = (label, action, title = label) => {
+      const b = el("button", {textContent: label, title, onclick: ev => { ev.stopPropagation(); action(); }});
+      b.setAttribute("aria-label", title);
+      return b;
+    };
     const card = el("div", {className: "card"},
-      el("div", {className: "top"}, check, el("div", {className: "name", textContent: s.name, title: s.name})),
+      el("div", {className: "name", textContent: s.name, title: s.name}),
       el("div", {className: "actions"},
+        button("+", () => skillForm(null, s), "Add linked skill"),
         button("Link", () => { linkFrom = s.id; render(); }),
         button("Edit", () => skillForm(s)),
         button("Delete", () => deleteSkill(s))));
-    card.classList.toggle("done", Boolean(s.completed));
     card.classList.toggle("source", s.id === linkFrom);
-    card.style.left = `${x - W / 2}px`;
-    card.style.top = `${y}px`;
+    const move = () => Object.assign(card.style, {left: `${p.x}px`, top: `${p.y}px`});
+    move();
+
+    card.onpointerdown = ev => {
+      if (focused || ev.button !== 0 || !ev.isPrimary || ev.target.closest("button")) return;
+      const start = {x: ev.clientX, y: ev.clientY, px: p.x, py: p.y};
+      const wasSaved = p.saved;
+      dragged = false;
+      const onMove = e => {
+        if (e.pointerId !== ev.pointerId) return;
+        const dx = e.clientX - start.x, dy = e.clientY - start.y;
+        if (!dragged && Math.hypot(dx, dy) < 5) return;
+        dragged = p.saved = true;
+        p.x = Math.max(0, start.px + dx / zoom);
+        p.y = Math.max(0, start.py + dy / zoom);
+        move();
+        links.filter(l => l.edge.parent_id === s.id || l.edge.child_id === s.id).forEach(l => l.update());
+        fit();
+      };
+      const onEnd = e => {
+        if (e.pointerId !== ev.pointerId) return;
+        removeEventListener("pointermove", onMove);
+        removeEventListener("pointerup", onEnd);
+        removeEventListener("pointercancel", onEnd);
+        if (!dragged) return;
+        // Swallow the click that follows a drag.
+        setTimeout(() => dragged = false, 0);
+        if (e.type === "pointercancel") { p.saved = wasSaved; return render(); }
+        const saved = {pos_x: p.x, pos_y: p.y};
+        Object.assign(s, saved);
+        run(() => api(`/api/skills/${s.id}`, "PUT", saved));
+      };
+      addEventListener("pointermove", onMove);
+      addEventListener("pointerup", onEnd);
+      addEventListener("pointercancel", onEnd);
+    };
+
     card.addEventListener("click", ev => {
+      if (dragged) { ev.stopPropagation(); return; }
       if (linkFrom === null) return;
-      ev.preventDefault();
       ev.stopPropagation();
       if (s.id === linkFrom) return;
       const parent_id = linkFrom;
@@ -244,7 +323,7 @@ function render() {
     }, true);
     stage.append(card);
   });
-  applyZoom();
+  fit();
 }
 
 function applyZoom() {
@@ -267,18 +346,33 @@ function openDialog(title, content, buttons) {
   dialog.showModal();
 }
 
-function skillForm(skill) {
+function skillForm(skill, parent) {
   const field = (label, props) => {
     const input = el("input", {required: true, ...props});
     return [el("label", {}, label, input), input];
   };
   const [nameRow, name] = field("Name", {maxLength: 100, value: skill?.name ?? ""});
-  openDialog(skill ? "Edit skill" : "Add skill", [nameRow], [["Save skill", () => {
+  openDialog(skill ? "Edit skill" : parent ? `Add skill after “${parent.name}”` : "Add skill", [nameRow], [["Save skill", () => {
     if (!name.reportValidity()) return;
     const payload = {name: name.value};
     run(async () => {
+      let spot = null;
+      if (parent) {
+        const at = arrange(data.skills, data.edges, true).pos.get(parent.id);
+        spot = freeSpot(at.x, at.y + H + GAPY, 4);
+        payload.parent_id = parent.id;
+      } else if (!skill) {
+        const view = $("view");
+        spot = freeSpot(view.scrollLeft / zoom + PAD, view.scrollTop / zoom + PAD, Math.max(1, Math.floor(view.clientWidth / zoom / (W + GAPX))));
+      }
+      Object.assign(payload, spot);
       await api(skill ? `/api/skills/${skill.id}` : "/api/skills", skill ? "PUT" : "POST", payload);
       $("dialog").close();
+      if (spot) {
+        focusId = null;
+        $("search").value = "";
+        setTimeout(() => $("view").scrollTo(spot.pos_x * zoom - 40, spot.pos_y * zoom - 100), 100);
+      }
     });
   }]]);
 }
