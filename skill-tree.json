@@ -68,7 +68,7 @@
     },
     {
       "id": 12,
-      "name": "false grep iron cross",
+      "name": "false grip iron cross",
       "pos_x": 623.7122802734375,
       "pos_y": 291.3255310058594
     },
@@ -182,25 +182,25 @@
     },
     {
       "id": 31,
-      "name": "tuck mana raises",
+      "name": "tuck manna raises",
       "pos_x": 1028.4979629516602,
       "pos_y": 806.87841796875
     },
     {
       "id": 32,
-      "name": "tuck mana",
+      "name": "tuck manna",
       "pos_x": 1028.4979629516602,
       "pos_y": 970.87841796875
     },
     {
       "id": 33,
-      "name": "mana rasies",
+      "name": "manna raises",
       "pos_x": 1028.4979629516602,
       "pos_y": 1134.87841796875
     },
     {
       "id": 34,
-      "name": "mana",
+      "name": "manna",
       "pos_x": 1028.4979629516602,
       "pos_y": 1298.87841796875
     },
@@ -231,8 +231,8 @@
     {
       "id": 39,
       "name": "pull ups",
-      "pos_x": 2059.6437835693355,
-      "pos_y": 306.9680175781251
+      "pos_x": 2061.6340789794917,
+      "pos_y": 312.9416503906251
     },
     {
       "id": 40,
@@ -680,7 +680,7 @@
     },
     {
       "id": 122,
-      "name": "halfwide handstand",
+      "name": "half wide handstand",
       "pos_x": 2864.389709472656,
       "pos_y": 514.0784912109375
     },
@@ -692,7 +692,7 @@
     },
     {
       "id": 124,
-      "name": "fingers assist straddle oahs",
+      "name": "assisted straddle oahs",
       "pos_x": 3507.893890380859,
       "pos_y": 658.1688232421875
     },
@@ -788,7 +788,7 @@
     },
     {
       "id": 141,
-      "name": "handstand push up negaives",
+      "name": "hspu negatives",
       "pos_x": 4510.363739013672,
       "pos_y": 668.2834777832031
     },
@@ -830,7 +830,7 @@
     },
     {
       "id": 148,
-      "name": "90\u00b0 hold",
+      "name": "90\u00b0 lean",
       "pos_x": 5209.4041748046875,
       "pos_y": 324.265869140625
     },
@@ -878,7 +878,7 @@
     },
     {
       "id": 156,
-      "name": "adv. tuck planches pushes",
+      "name": "adv. tuck planche pushes",
       "pos_x": 5193.137466430664,
       "pos_y": 1123.5743103027344
     },
@@ -973,22 +973,46 @@
       "pos_y": 2263.9629516601562
     },
     {
-      "id": 172,
-      "name": "tuck pike press",
-      "pos_x": 4792.836486816406,
-      "pos_y": 338.36328125
-    },
-    {
       "id": 173,
       "name": "straddle pike press",
-      "pos_x": 4792.978912353516,
-      "pos_y": 504.5673522949219
+      "pos_x": 3938.7933921813965,
+      "pos_y": 748.6199340820311
     },
     {
       "id": 174,
       "name": "pike press",
-      "pos_x": 4792.818389892578,
-      "pos_y": 667.1453247070312
+      "pos_x": 3793.280933380127,
+      "pos_y": 953.0836791992186
+    },
+    {
+      "id": 175,
+      "name": "australian rows",
+      "pos_x": 2059.146575927734,
+      "pos_y": 39.09375000000014
+    },
+    {
+      "id": 176,
+      "name": "maltese lean",
+      "pos_x": 5688.585540771484,
+      "pos_y": 650.4179382324219
+    },
+    {
+      "id": 177,
+      "name": "leg assisted sat",
+      "pos_x": 3500.9963531494136,
+      "pos_y": 1337.8673706054685
+    },
+    {
+      "id": 178,
+      "name": "straddle L-sit press",
+      "pos_x": 4081.8690910339355,
+      "pos_y": 950.9663696289062
+    },
+    {
+      "id": 179,
+      "name": "L-sit press",
+      "pos_x": 3943.273265838623,
+      "pos_y": 1131.820556640625
     }
   ],
   "edges": [
@@ -2023,19 +2047,69 @@
       "child_id": 165
     },
     {
-      "id": 228,
-      "parent_id": 136,
-      "child_id": 172
-    },
-    {
-      "id": 229,
-      "parent_id": 172,
-      "child_id": 173
-    },
-    {
       "id": 230,
       "parent_id": 173,
       "child_id": 174
+    },
+    {
+      "id": 231,
+      "parent_id": 175,
+      "child_id": 38
+    },
+    {
+      "id": 232,
+      "parent_id": 149,
+      "child_id": 176
+    },
+    {
+      "id": 233,
+      "parent_id": 176,
+      "child_id": 167
+    },
+    {
+      "id": 234,
+      "parent_id": 56,
+      "child_id": 177
+    },
+    {
+      "id": 235,
+      "parent_id": 177,
+      "child_id": 111
+    },
+    {
+      "id": 237,
+      "parent_id": 136,
+      "child_id": 173
+    },
+    {
+      "id": 238,
+      "parent_id": 173,
+      "child_id": 178
+    },
+    {
+      "id": 239,
+      "parent_id": 178,
+      "child_id": 179
+    },
+    {
+      "id": 240,
+      "parent_id": 174,
+      "child_id": 179
+    },
+    {
+      "id": 241,
+      "parent_id": 39,
+      "child_id": 43
+    },
+    {
+      "id": 242,
+      "parent_id": 22,
+      "child_id": 178
+    },
+    {
+      "id": 243,
+      "parent_id": 23,
+      "child_id": 179
     }
   ]
 }
